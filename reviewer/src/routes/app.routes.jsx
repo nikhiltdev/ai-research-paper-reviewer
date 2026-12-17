@@ -1,5 +1,4 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { useSelector } from "react-redux";
 import DashboardLayout from "../features/home/layouts/DashboardLayout.jsx";
 import Documents from "../features/home/pages/Documents.jsx";
 import DocumentDetails from "../features/home/pages/DocumentDetails.jsx";
@@ -8,22 +7,9 @@ import Profile from "../features/home/pages/Profile.jsx";
 import Reviews from "../features/home/pages/Reviews.jsx";
 import Login from "../features/auth/pages/Login.jsx";
 import Register from "../features/auth/pages/Register.jsx";
+import GuestOnly from "../protected/GuestOnly.jsx";
 import Protected from "../protected/Protected.jsx";
 import NotFound from "./NotFound.jsx";
-
-function GuestOnly({ children }) {
-  const hydrationStatus = useSelector((state) => state.auth.hydrationStatus);
-
-  if (hydrationStatus === "idle" || hydrationStatus === "loading") {
-    return null;
-  }
-
-  if (hydrationStatus === "authenticated") {
-    return <Navigate to="/home" replace />;
-  }
-
-  return children;
-}
 
 const appRouter = createBrowserRouter([
   {

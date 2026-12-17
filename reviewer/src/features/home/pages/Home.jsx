@@ -35,6 +35,7 @@ export default function Home() {
   const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(false);
   const [isAskDialogOpen, setIsAskDialogOpen] = useState(false);
   const [generateOnOpen, setGenerateOnOpen] = useState(false);
+  const [pageLoadedAt] = useState(() => Date.now());
 
   function handleOpenReview(document, shouldGenerate) {
     dispatch(setSelectedDocument(document));
@@ -76,7 +77,7 @@ export default function Home() {
       reviewsByDocument[document._id]?.status === "fulfilled" &&
       reviewsByDocument[document._id].reviews.length > 0,
   ).length;
-  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const thirtyDaysAgo = pageLoadedAt - 30 * 24 * 60 * 60 * 1000;
   const recentUploadCount = documents.filter((document) => {
     const uploadedAt = new Date(document.createdAt).getTime();
     return Number.isFinite(uploadedAt) && uploadedAt >= thirtyDaysAgo;

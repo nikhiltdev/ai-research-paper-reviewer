@@ -25,6 +25,8 @@ const configuredOrigins = (process.env.FRONTEND_ORIGINS || "")
 const allowedOrigins = new Set(configuredOrigins)
 if (process.env.NODE_ENV !== "production") {
     allowedOrigins.add("http://localhost:5173")
+} else {
+    allowedOrigins.add("https://paperinsight-ai.vercel.app")
 }
 
 app.use(helmet())
@@ -44,15 +46,20 @@ app.use(express.urlencoded({ extended: true, limit: "32kb" }));
 app.use(cookieParser())
 app.use((req, res, next) => {
     const origin = req.get("origin")
-    if (
-        origin &&
-        !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-        !allowedOrigins.has(origin)
-    ) {
-        return res.status(403).json({
-            success: false,
-            message: "Origin is not allowed.",
-        })
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+        if (process.env.NODE_ENV === "production" && !origin) {
+            return res.status(403).json({
+                success: false,
+                message: "A valid request origin is required.",
+            })
+        }
+
+        if (origin && !allowedOrigins.has(origin)) {
+            return res.status(403).json({
+                success: false,
+                message: "Origin is not allowed.",
+            })
+        }
     }
 
     return next()
