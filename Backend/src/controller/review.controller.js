@@ -1,8 +1,8 @@
 
-import mongoose from "mongoose";
+import { isValidObjectId } from "../utils/validation.js";
 import documentModel from "../model/document.model.js";
 import reviewModel from "../model/review.model.js";
-import { reviewResearchPaper } from "../service/paper-question.service.js"
+import { reviewResearchPaper } from "../langraph/ai-serach-flow.js"
 
 // Generate and save a research paper review
 export async function reviewPaperController(req, res) {
@@ -11,7 +11,7 @@ export async function reviewPaperController(req, res) {
     const userId = req.user.id;
 
     // 1. Validate document ID
-    if (!mongoose.isValidObjectId(documentId)) {
+    if (!isValidObjectId(documentId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid document ID",
@@ -22,6 +22,7 @@ export async function reviewPaperController(req, res) {
     const document = await documentModel.findOne({
       _id: documentId,
       user: userId,
+      deletionStatus: { $ne: "pending" },
     });
 
     if (!document) {
@@ -31,41 +32,116 @@ export async function reviewPaperController(req, res) {
       });
     }
 
-    // 3. Generate the review using LangGraph
-    const result = await reviewResearchPaper(
-      document._id.toString(),
-      userId.toString()
-    );
-
-    // 4. Ensure the AI generated a final review
-    if (
-      typeof result?.finalReview !== "string" ||
-      !result.finalReview.trim()
-    ) {
-      return res.status(500).json({
+    if (document.ingestionStatus !== "completed") {
+      return res.status(409).json({
         success: false,
-        message: "AI failed to generate the final review",
+        message: "Document processing must finish before generating a review.",
       });
     }
 
-    // 5. Save the review in MongoDB
-    const savedReview = await reviewModel.create({
-      document: document._id,
-      user: userId,
-      objectives: result.objectives ?? "",
-      methodology: result.methodology ?? "",
-      strengths: result.strengths ?? "",
-      limitations: result.limitations ?? "",
-      finalReview: result.finalReview,
-    });
+    const lockStartedAt = new Date();
+    const staleLockBefore = new Date(Date.now() - 30 * 60 * 1000);
+    const lockedDocument = await documentModel.findOneAndUpdate(
+      {
+        _id: document._id,
+        user: userId,
+        ingestionStatus: "completed",
+        deletionStatus: { $ne: "pending" },
+        $or: [
+          { reviewGenerationStatus: { $ne: "pending" } },
+          { reviewGenerationStartedAt: { $lte: staleLockBefore } },
+          { reviewGenerationStartedAt: null },
+        ],
+      },
+      {
+        $set: {
+          reviewGenerationStatus: "pending",
+          reviewGenerationStartedAt: lockStartedAt,
+        },
+      },
+      { new: true },
+    );
 
-    return res.status(201).json({
-      success: true,
-      message: "Research paper reviewed and saved successfully",
-      review: savedReview,
-    });
+    if (!lockedDocument) {
+      return res.status(409).json({
+        success: false,
+        message: "A review is already being generated for this document.",
+      });
+    }
+
+    try {
+      const result = await reviewResearchPaper(
+        lockedDocument._id.toString(),
+        userId.toString()
+      );
+
+      if (
+        typeof result?.finalReview !== "string" ||
+        !result.finalReview.trim()
+      ) {
+        return res.status(502).json({
+          success: false,
+          message: "AI could not generate a complete review.",
+        });
+      }
+
+      const stillOwnsLock = await documentModel.exists({
+        _id: lockedDocument._id,
+        user: userId,
+        deletionStatus: { $ne: "pending" },
+        reviewGenerationStatus: "pending",
+        reviewGenerationStartedAt: lockStartedAt,
+      });
+
+      if (!stillOwnsLock) {
+        return res.status(409).json({
+          success: false,
+          message: "Review generation lock expired; retry the request.",
+        });
+      }
+
+      const savedReview = await reviewModel.create({
+        document: lockedDocument._id,
+        user: userId,
+        objectives: result.objectives ?? "",
+        methodology: result.methodology ?? "",
+        strengths: result.strengths ?? "",
+        limitations: result.limitations ?? "",
+        finalReview: result.finalReview,
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "Research paper reviewed and saved successfully",
+        review: savedReview,
+      });
+    } catch (error) {
+      console.error("Paper review error:", error.name || "Error", error.code);
+      const noContext = error.code === "NO_RELEVANT_CONTENT";
+      return res.status(noContext ? 422 : 502).json({
+        success: false,
+        message: noContext
+          ? "No indexed content was found for this document."
+          : "Unable to generate a review right now.",
+      });
+    } finally {
+      await documentModel.updateOne(
+        {
+          _id: lockedDocument._id,
+          user: userId,
+          reviewGenerationStatus: "pending",
+          reviewGenerationStartedAt: lockStartedAt,
+        },
+        {
+          $set: {
+            reviewGenerationStatus: "idle",
+            reviewGenerationStartedAt: null,
+          },
+        },
+      );
+    }
   } catch (error) {
-    console.error("Paper review error:", error);
+    console.error("Paper review request error:", error.name || "Error", error.code);
 
     return res.status(500).json({
       success: false,
@@ -81,7 +157,7 @@ export async function getDocumentReviewsController(req, res) {
     const userId = req.user.id;
 
     // 1. Validate document ID
-    if (!mongoose.isValidObjectId(documentId)) {
+    if (!isValidObjectId(documentId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid document ID",
@@ -92,6 +168,7 @@ export async function getDocumentReviewsController(req, res) {
     const document = await documentModel.findOne({
       _id: documentId,
       user: userId,
+      deletionStatus: { $ne: "pending" },
     });
 
     if (!document) {
@@ -116,7 +193,7 @@ export async function getDocumentReviewsController(req, res) {
       reviews,
     });
   } catch (error) {
-    console.error("Fetch reviews error:", error);
+    console.error("Fetch reviews error:", error.name || "Error", error.code);
 
     return res.status(500).json({
       success: false,

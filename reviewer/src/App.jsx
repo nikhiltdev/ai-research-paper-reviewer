@@ -1,8 +1,15 @@
-function App() {
-  return (
-    <div className="App">
-      <h1>Welcome to the Reviewer App</h1>
-      {/* Add your components and routes here */}
-    </div>
-  );
+import { RouterProvider } from "react-router";
+import appRouter from "./routes/app.routes.jsx";
+import { useEffect } from "react";
+import { useDispatch } from "react-redux";
+import { getCurrentUser } from "./features/auth/state/auth.state.js";
+
+export default function App() {
+  const dispatch = useDispatch();
+
+  useEffect(() => {
+    dispatch(getCurrentUser());
+  }, [dispatch]);
+
+  return <RouterProvider router={appRouter} />;
 }

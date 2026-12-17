@@ -8,7 +8,7 @@ import {
 import { retrieveRelevantChunks } from "./rag.service.js";
 
 const model = new ChatGoogleGenerativeAI({
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   apiKey: process.env.GEMINI_API_KEY,
   temperature: 0.2,
 });
@@ -42,7 +42,9 @@ export async function answerPaperQuestion(
   );
 
   if (validChunks.length === 0) {
-    throw new Error("No relevant content found in this paper");
+    const error = new Error("No relevant content found in this paper");
+    error.code = "NO_RELEVANT_CONTENT";
+    throw error;
   }
 
   // 3. Prepare retrieved text as context

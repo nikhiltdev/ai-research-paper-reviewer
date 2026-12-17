@@ -119,3 +119,16 @@ export async function retrieveRelevantChunks(
     chunkIndex: match.metadata?.chunkIndex,
   }));
 }
+
+export async function deleteDocumentVectors(documentId, userId) {
+  if (!documentId || !userId) {
+    throw new Error("Document ID and user ID are required");
+  }
+
+  await index.deleteMany({
+    filter: {
+      documentId: { $eq: String(documentId) },
+      userId: { $eq: String(userId) },
+    },
+  });
+}

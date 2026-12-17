@@ -10,11 +10,11 @@ import { z } from "zod";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { SystemMessage, HumanMessage } from "@langchain/core/messages";
 
-import { retrieveRelevantChunks } from "./rag.service.js";
+import { retrieveRelevantChunks } from "../service/rag.service.js";
 
 // 1. Initialize Gemini
 const geminiModel = new ChatGoogleGenerativeAI({
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   apiKey: process.env.GEMINI_API_KEY,
   temperature: 0.2,
 });
@@ -68,11 +68,16 @@ async function retrieveEvidence(state) {
     10
   );
 
-  if (!chunks || chunks.length === 0) {
-    throw new Error("No relevant paper content found in Pinecone.");
+  const evidence = chunks.filter(
+    (chunk) => typeof chunk.text === "string" && chunk.text.trim(),
+  );
+  if (evidence.length === 0) {
+    const error = new Error("No relevant paper content found in Pinecone.");
+    error.code = "NO_RELEVANT_CONTENT";
+    throw error;
   }
 
-  const context = chunks
+  const context = evidence
     .map(
       (chunk, index) =>
         `Source ${index + 1} (chunk ${chunk.chunkIndex}):\n${chunk.text}`
